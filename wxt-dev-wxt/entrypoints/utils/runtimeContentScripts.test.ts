@@ -174,7 +174,7 @@ describe('syncRuntimeContentScripts', () => {
   });
 
   it('covers every runtime script id', () => {
-    const ids: RuntimeScriptId[] = ['gog', 'indiegala', 'indiegalaWheel', 'primegaming', 'microsoft', 'legacygames'];
+    const ids: RuntimeScriptId[] = ['gog', 'indiegala', 'indiegalaWheel', 'itchio', 'primegaming', 'microsoft', 'legacygames', 'stove'];
     expect(Object.keys(RUNTIME_CONTENT_SCRIPTS).sort()).toEqual([...ids].sort());
   });
 });
@@ -187,12 +187,16 @@ describe('runtimeScriptForUrl', () => {
     expect(runtimeScriptForUrl('https://www.indiegala.com/')).toBe('indiegalaWheel');
     expect(runtimeScriptForUrl('https://freebies.indiegala.com/leaper')).toBe('indiegala');
     expect(runtimeScriptForUrl('https://www.gog.com/en/')).toBe('gog');
+    expect(runtimeScriptForUrl('https://itch.io/games/on-sale')).toBe('itchio');
+    expect(runtimeScriptForUrl('https://creator.itch.io/my-game')).toBe('itchio');
+    expect(runtimeScriptForUrl('https://store.onstove.com/en/games/3515')).toBe('stove');
   });
 
   it('names none for a page no runtime script runs on', () => {
     expect(runtimeScriptForUrl('https://www.amazon.com/ap/signin')).toBeNull();
     expect(runtimeScriptForUrl('https://store.epicgames.com/p/julai-03ca17')).toBeNull();
     expect(runtimeScriptForUrl('https://luna.amazon.co.uk.example.com/')).toBeNull();
+    expect(runtimeScriptForUrl('https://evilitch.io/my-game')).toBeNull();
     expect(runtimeScriptForUrl(undefined)).toBeNull();
   });
 });

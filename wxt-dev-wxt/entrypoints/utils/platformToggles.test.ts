@@ -7,7 +7,7 @@ import { AccessGroup } from './optionalAccess';
 describe('resolvePlatformToggles', () => {
   // A fresh install has written none of these keys, and the fetchers' own `= true` defaults don't fire
   // for a raw `null`. GOG is opt-in, so granting gog.com for GOG-linked Prime offers doesn't switch it on.
-  it('treats Steam and Epic as enabled by default (unset) but Fab, GOG, IndieGala and Prime Gaming as disabled', () => {
+  it('treats Steam and Epic as enabled by default (unset) but Fab, GOG, IndieGala, Prime Gaming, itch.io and STOVE as disabled', () => {
     expect(resolvePlatformToggles({})).toEqual({
       claimSteam: true,
       claimEpic: true,
@@ -15,6 +15,8 @@ describe('resolvePlatformToggles', () => {
       claimGog: false,
       claimIndieGala: false,
       claimPrimeGaming: false,
+      claimItchIo: false,
+      claimStove: false,
     });
   });
 
@@ -24,17 +26,21 @@ describe('resolvePlatformToggles', () => {
     expect(result.claimEpic).toBe(false);
   });
 
-  it('respects an explicit true for GOG, IndieGala and Prime Gaming', () => {
-    const result = resolvePlatformToggles({ gogCheck: true, indieGalaCheck: true, primeGamingCheck: true });
+  it('respects an explicit true for GOG, IndieGala, Prime Gaming, itch.io and STOVE', () => {
+    const result = resolvePlatformToggles({ gogCheck: true, indieGalaCheck: true, primeGamingCheck: true, itchIoCheck: true, stoveCheck: true });
     expect(result.claimGog).toBe(true);
     expect(result.claimIndieGala).toBe(true);
     expect(result.claimPrimeGaming).toBe(true);
+    expect(result.claimItchIo).toBe(true);
+    expect(result.claimStove).toBe(true);
   });
 
-  it('respects an explicit false for IndieGala and Prime Gaming', () => {
-    const result = resolvePlatformToggles({ indieGalaCheck: false, primeGamingCheck: false });
+  it('respects an explicit false for IndieGala, Prime Gaming, itch.io and STOVE', () => {
+    const result = resolvePlatformToggles({ indieGalaCheck: false, primeGamingCheck: false, itchIoCheck: false, stoveCheck: false });
     expect(result.claimIndieGala).toBe(false);
     expect(result.claimPrimeGaming).toBe(false);
+    expect(result.claimItchIo).toBe(false);
+    expect(result.claimStove).toBe(false);
   });
 });
 

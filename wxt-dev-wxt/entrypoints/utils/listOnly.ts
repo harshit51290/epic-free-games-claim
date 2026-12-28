@@ -31,6 +31,8 @@ export const PICKABLE_GAME_LISTS = {
     [Platforms.Fab]: "fabGames",
     [Platforms.GOG]: "gogGames",
     [Platforms.IndieGala]: "indieGalaGames",
+    [Platforms.ItchIo]: "itchIoGames",
+    [Platforms.Stove]: "stoveGames",
 } as const;
 
 export type PickablePlatform = keyof typeof PICKABLE_GAME_LISTS;

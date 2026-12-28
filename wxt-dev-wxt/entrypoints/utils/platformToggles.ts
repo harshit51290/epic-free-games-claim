@@ -10,6 +10,8 @@ export const PLATFORM_ACCESS_TOGGLES: Partial<Record<Platforms, AccessToggle>> =
   [Platforms.GOG]: "gogCheck",
   [Platforms.IndieGala]: "indieGalaCheck",
   [Platforms.PrimeGaming]: "primeGamingCheck",
+  [Platforms.ItchIo]: "itchIoCheck",
+  [Platforms.Stove]: "stoveCheck",
 };
 
 // Unset keys read as null (the popup never stores its defaults, and default parameters skip
@@ -21,9 +23,11 @@ export interface PlatformFlags {
   gogCheck?: boolean | null;
   indieGalaCheck?: boolean | null;
   primeGamingCheck?: boolean | null;
+  itchIoCheck?: boolean | null;
+  stoveCheck?: boolean | null;
 }
 
-export const PLATFORM_FLAG_KEYS = ["steamCheck", "epicCheck", "fabCheck", "gogCheck", "indieGalaCheck", "primeGamingCheck"] as const;
+export const PLATFORM_FLAG_KEYS = ["steamCheck", "epicCheck", "fabCheck", "gogCheck", "indieGalaCheck", "primeGamingCheck", "itchIoCheck", "stoveCheck"] as const;
 
 export const PLATFORM_BY_FLAG_KEY: Record<(typeof PLATFORM_FLAG_KEYS)[number], Platforms> = {
   steamCheck: Platforms.Steam,
@@ -32,6 +36,8 @@ export const PLATFORM_BY_FLAG_KEY: Record<(typeof PLATFORM_FLAG_KEYS)[number], P
   gogCheck: Platforms.GOG,
   indieGalaCheck: Platforms.IndieGala,
   primeGamingCheck: Platforms.PrimeGaming,
+  itchIoCheck: Platforms.ItchIo,
+  stoveCheck: Platforms.Stove,
 };
 
 export function resolvePlatformToggles(flags: PlatformFlags): {
@@ -41,6 +47,8 @@ export function resolvePlatformToggles(flags: PlatformFlags): {
   claimGog: boolean;
   claimIndieGala: boolean;
   claimPrimeGaming: boolean;
+  claimItchIo: boolean;
+  claimStove: boolean;
 } {
   return {
     claimSteam: flags.steamCheck !== false,
@@ -50,6 +58,8 @@ export function resolvePlatformToggles(flags: PlatformFlags): {
     claimGog: flags.gogCheck === true,
     claimIndieGala: flags.indieGalaCheck === true,
     claimPrimeGaming: flags.primeGamingCheck === true,
+    claimItchIo: flags.itchIoCheck === true,
+    claimStove: flags.stoveCheck === true,
   };
 }
 
@@ -62,6 +72,8 @@ export function switchedOnStores(flags: PlatformFlags): Record<Platforms, boolea
     [Platforms.GOG]: toggles.claimGog,
     [Platforms.IndieGala]: toggles.claimIndieGala,
     [Platforms.PrimeGaming]: toggles.claimPrimeGaming,
+    [Platforms.ItchIo]: toggles.claimItchIo,
+    [Platforms.Stove]: toggles.claimStove,
   };
 }
 

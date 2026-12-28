@@ -11,6 +11,8 @@ export function useEnabledStores(): Platforms[] {
     const gogCheck = useStorageValue<boolean>("gogCheck");
     const indieGalaCheck = useStorageValue<boolean>("indieGalaCheck");
     const primeGamingCheck = useStorageValue<boolean>("primeGamingCheck");
+    const itchIoCheck = useStorageValue<boolean>("itchIoCheck");
+    const stoveCheck = useStorageValue<boolean>("stoveCheck");
     const {granted} = useOptionalAccess();
-    return enabledStores({steamCheck, epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck}, granted);
+    return enabledStores({steamCheck, epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck, itchIoCheck, stoveCheck}, granted);
 }

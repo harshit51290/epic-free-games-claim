@@ -17,6 +17,7 @@ export type LunaRegionalHost = typeof LUNA_REGIONAL_HOSTS[number];
 // that's all they're asked for. No toggle requires one.
 export type AccessGroup =
     | "gog" | "indieGala" | "primeGaming" | "microsoft" | "legacyGames" | "epicStore" | "epicMobile" | "steamApi" | "fab"
+    | "itchIo" | "stove"
     | LunaRegionalHost;
 
 export function isLunaRegionalHost(host: unknown): host is LunaRegionalHost {
@@ -42,6 +43,8 @@ export const ACCESS_GROUP_ORIGINS: Readonly<Record<AccessGroup, readonly string[
   // Steam's GetItems, the only place Steam gives a game's AI disclosure to a script.
   steamApi: ["https://api.steampowered.com/*"],
   fab: ["https://www.fab.com/*"],
+  itchIo: ["https://itch.io/*", "https://*.itch.io/*"],
+  stove: ["https://store.onstove.com/*"],
   ...LUNA_REGIONAL_ORIGINS,
 };
 
@@ -68,6 +71,8 @@ export const TOGGLE_ACCESS_GROUPS = {
   epicAndroidCheck: ["epicMobile"],
   epicIosCheck: ["epicMobile"],
   fabCheck: ["fab"],
+  itchIoCheck: ["itchIo"],
+  stoveCheck: ["stove"],
   skipAiDisclosed: ["steamApi"],
 } as const satisfies Record<string, readonly AccessGroup[]>;
 

@@ -13,6 +13,8 @@ export const LOGIN_STATE_KEYS: Record<Platforms, string> = {
     [Platforms.GOG]: "gogLoggedIn",
     [Platforms.IndieGala]: "indieGalaLoggedIn",
     [Platforms.PrimeGaming]: "primeGamingLoggedIn",
+    [Platforms.ItchIo]: "itchIoLoggedIn",
+    [Platforms.Stove]: "stoveLoggedIn",
 };
 
 // A signed-in account without Prime can't claim, so it must not read as a plain "Logged in".
@@ -75,6 +77,26 @@ export function readPrimeGamingLoginState(doc: Document): LoginState {
     return null;
 }
 
+export function readItchIoLoginState(doc: QueryRoot): LoginState {
+    const hasLogout = doc.querySelector('a[href="/logout"], a[href*="/logout"]') !== null;
+    const hasLogin = doc.querySelector('a[href="/login"], a[href*="/login"]') !== null;
+    if (hasLogout && !hasLogin) return true;
+    if (hasLogin && !hasLogout) return false;
+    return null;
+}
+
+// Verified live on store.onstove.com/en: signed-out header renders gnb-user-button-login and
+// gnb-user-button-signup. Only an explicit logout/profile/account marker returns true, so a
+// changed button class returns null instead of falsely reporting signed in.
+export function readStoveLoginState(doc: QueryRoot): LoginState {
+    if (doc.querySelector('button[class*="gnb-user-button-login"]')) return false;
+    if (doc.querySelector('button[class*="gnb-user-button-signup"]')) return false;
+    if (doc.querySelector('button[class*="gnb-user-button-logout"], [class*="gnb-user-profile"], button[class*="gnb-user-button-mypage"], a[href*="/logout"]')) {
+        return true;
+    }
+    return null;
+}
+
 // No GOG: its session comes from /giveaway/status, which the GOG content script records
 // itself, so detectAndRecordLoginState stays a no-op on gog.com.
 export function readLoginState(platform: Platforms, doc: Document): LoginState {
@@ -87,6 +109,10 @@ export function readLoginState(platform: Platforms, doc: Document): LoginState {
             return readIndieGalaLoginState(doc);
         case Platforms.PrimeGaming:
             return readPrimeGamingLoginState(doc);
+        case Platforms.ItchIo:
+            return readItchIoLoginState(doc);
+        case Platforms.Stove:
+            return readStoveLoginState(doc);
         default:
             return null;
     }

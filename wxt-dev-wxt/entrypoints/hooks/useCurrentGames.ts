@@ -4,6 +4,8 @@ import {FreeGame} from "@/entrypoints/types/freeGame.ts";
 import {EPIC_CLAIMED_KEY, EPIC_UNAVAILABLE_KEY, withEpicClaimStatus, withoutRegionBlocked} from "@/entrypoints/utils/epicGames.ts";
 import {withoutEnded} from "@/entrypoints/utils/gameDates.ts";
 import {FAB_GAMES_KEY} from "@/entrypoints/utils/fabGiveaway.ts";
+import {ITCHIO_GAMES_KEY} from "@/entrypoints/utils/itchIoGiveaway.ts";
+import {STOVE_GAMES_KEY} from "@/entrypoints/utils/stoveGiveaway.ts";
 import {isFromStores} from "@/entrypoints/utils/platformFilter.ts";
 
 // Read-only and live: the background writes these lists, and the install listing may still
@@ -18,11 +20,13 @@ export function useCurrentGames(): FreeGame[] {
     const epicGames = withoutRegionBlocked(withEpicClaimStatus(listedEpicGames, epicClaimed ?? [], epicUnavailable ?? []));
     const fabGames = useStorageValue<FreeGame[]>(FAB_GAMES_KEY) ?? [];
     const gogGames = useStorageValue<FreeGame[]>("gogGames") ?? [];
-    // The background marks IndieGala's claimed freebies in the list itself.
+    // The background marks IndieGala's, itch.io's and STOVE's claimed games in the list itself.
     const indieGalaGames = useStorageValue<FreeGame[]>("indieGalaGames") ?? [];
+    const itchIoGames = useStorageValue<FreeGame[]>(ITCHIO_GAMES_KEY) ?? [];
+    const stoveGames = useStorageValue<FreeGame[]>(STOVE_GAMES_KEY) ?? [];
     const primeGamingGames = useStorageValue<FreeGame[]>("primeGamingGames") ?? [];
     // A stored list can still hold giveaways that have ended.
-    return withoutEnded([...epicGames, ...fabGames, ...primeGamingGames, ...steamGames, ...gogGames, ...indieGalaGames])
+    return withoutEnded([...epicGames, ...fabGames, ...primeGamingGames, ...steamGames, ...gogGames, ...indieGalaGames, ...itchIoGames, ...stoveGames])
         .filter((game) => isFromStores(game, enabled));
 }
 

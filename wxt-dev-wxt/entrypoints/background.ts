@@ -39,6 +39,29 @@ import {
 } from "@/entrypoints/utils/indieGalaGiveaway.ts";
 import {INDIEGALA_WHEEL_URL} from "@/entrypoints/utils/indieGalaWheel.ts";
 import {
+  fetchItchIoSalesPage,
+  ITCHIO_CLAIM_ATTEMPTS_KEY,
+  ITCHIO_CLAIMED_KEY,
+  ITCHIO_GAMES_KEY,
+  ITCHIO_SALE_URL,
+  itchIoGameKey,
+  ItchIoClaimReport,
+  parseItchIoClaimReport,
+  withItchIoClaimStatus,
+} from "@/entrypoints/utils/itchIoGiveaway.ts";
+import {
+  isStoveCheckDue,
+  parseStoveClaimReport,
+  STOVE_CLAIM_ATTEMPTS_KEY,
+  STOVE_CLAIMED_KEY,
+  STOVE_GAMES_KEY,
+  STOVE_LAST_TAB_CHECK_KEY,
+  STOVE_SEARCH_URL,
+  StoveClaimReport,
+  stoveGameId,
+  withStoveClaimStatus,
+} from "@/entrypoints/utils/stoveGiveaway.ts";
+import {
   FAB_CLAIM_ATTEMPTS_KEY,
   FAB_CLAIMED_KEY,
   FAB_FREE_PAGE_URL,
@@ -344,6 +367,8 @@ const RUN_STORE_RANK: Record<Platforms, number> = {
   [Platforms.GOG]: 3,
   [Platforms.IndieGala]: 4,
   [Platforms.PrimeGaming]: 5,
+  [Platforms.ItchIo]: 6,
+  [Platforms.Stove]: 7,
 };
 
 // What a run does at each store on the track beside Epic's.
@@ -355,6 +380,8 @@ interface OtherStoreChecks {
   canReachIndieGala: boolean;
   claimIndieGala: boolean;
   claimPrimeGaming: boolean;
+  claimItchIo: boolean;
+  claimStove: boolean;
 }
 
 function fabAssetsOf(games: readonly FreeGame[]): FabAsset[] {
@@ -806,11 +833,11 @@ export const background = {
   // In list-only mode no store claims (no claim tab, wheel spin or Prime Gaming
   // code); login state, health and the log are as on any run.
   async runFreeGamesChecks(force: boolean = false) {
-    const { steamCheck, epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck, indieGalaWheelCheck, [LIST_ONLY_KEY]: listOnly } =
+    const { steamCheck, epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck, indieGalaWheelCheck, itchIoCheck, stoveCheck, [LIST_ONLY_KEY]: listOnly } =
         await getStorageItems([
-          "steamCheck", "epicCheck", "fabCheck", "gogCheck", "indieGalaCheck", "primeGamingCheck", "indieGalaWheelCheck", LIST_ONLY_KEY,
+          "steamCheck", "epicCheck", "fabCheck", "gogCheck", "indieGalaCheck", "primeGamingCheck", "indieGalaWheelCheck", "itchIoCheck", "stoveCheck", LIST_ONLY_KEY,
         ]);
-    const toggles = resolvePlatformToggles({ steamCheck, epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck });
+    const toggles = resolvePlatformToggles({ steamCheck, epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck, itchIoCheck, stoveCheck });
     this.listOnlyThisRun = isListOnly(listOnly);
     // Asked by both tracks before each store: switched on during the run (Epic's
     // claims can take minutes), list-only mode stops the claims still to come.
@@ -825,6 +852,8 @@ export const background = {
     const claimIndieGala = toggles.claimIndieGala && canReachIndieGala;
     const spinWheel = claimIndieGala && indieGalaWheelCheck === true && hasAccessFor("indieGalaWheelCheck", granted);
     const claimPrimeGaming = toggles.claimPrimeGaming && hasAccessFor("primeGamingCheck", granted);
+    const claimItchIo = toggles.claimItchIo && hasAccessFor("itchIoCheck", granted);
+    const claimStove = toggles.claimStove && hasAccessFor("stoveCheck", granted);
     // A claim tab opened before its content script is registered would just
     // sit there unclaimed.
     await contentScriptSync;
@@ -839,13 +868,13 @@ export const background = {
     await Promise.all([
       this.runStoreCheck(Platforms.Epic, claimEpic, async () => this.getEpicGamesList(claimEpic && await shouldClaim(), force, claimEpic))
           .catch(logTrackError("Epic track")),
-      this.runOtherStores({ claimSteam, claimFab, claimGog, spinWheel, canReachIndieGala, claimIndieGala, claimPrimeGaming }, force, shouldClaim)
+      this.runOtherStores({ claimSteam, claimFab, claimGog, spinWheel, canReachIndieGala, claimIndieGala, claimPrimeGaming, claimItchIo, claimStove }, force, shouldClaim)
           .catch(logTrackError("other stores track")),
     ]);
   },
 
   async runOtherStores(checks: OtherStoreChecks, force: boolean, shouldClaim: () => Promise<boolean>) {
-    const { claimSteam, claimFab, claimGog, spinWheel, canReachIndieGala, claimIndieGala, claimPrimeGaming } = checks;
+    const { claimSteam, claimFab, claimGog, spinWheel, canReachIndieGala, claimIndieGala, claimPrimeGaming, claimItchIo, claimStove } = checks;
     await this.runStoreCheck(Platforms.Steam, claimSteam, async () => this.getSteamGamesList(claimSteam && await shouldClaim(), force), STEAM_GAMES_URL);
     if (claimFab) await this.runStoreCheck(Platforms.Fab, true, async () => this.getFabGamesList(await shouldClaim(), force));
     // Skipped entirely when off: unlike the other stores' public APIs, GOG's
@@ -877,6 +906,18 @@ export const background = {
     } catch (e) {
       if (claimPrimeGaming) await this.recordStoreFailure(Platforms.PrimeGaming, e);
       else console.error("checkPrimeGaming failed:", e);
+    }
+    if (claimItchIo) {
+      await this.runStoreCheck(
+          Platforms.ItchIo, true, async () => this.getItchIoGamesList(await shouldClaim(), force), ITCHIO_SALE_URL
+      );
+    }
+    if (claimStove) {
+      try {
+        await this.checkStove(force, await shouldClaim());
+      } catch (e) {
+        await this.recordStoreFailure(Platforms.Stove, e);
+      }
     }
   },
 
@@ -1528,10 +1569,16 @@ export const background = {
       const listed: FreeGame[] = Array.isArray(request.data?.freeGames) ? request.data.freeGames : [];
       const indieGalaListed = listed.filter((game) => game.platform === Platforms.IndieGala);
       if (indieGalaListed.length > 0) await this.storeIndieGalaList(indieGalaListed);
+      const itchIoListed = listed.filter((game) => game.platform === Platforms.ItchIo);
+      if (itchIoListed.length > 0 || request.data?.platform === Platforms.ItchIo) await this.storeItchIoList(itchIoListed);
+      const stoveListed = listed.filter((game) => game.platform === Platforms.Stove);
+      if (stoveListed.length > 0 || request.data?.platform === Platforms.Stove) await this.storeStoveList(stoveListed);
       const steamListed = listed.filter((game) => game.platform === Platforms.Steam);
       const country = typeof request.data?.country === "string" ? request.data.country : null;
       const steamGames = steamListed.length > 0 ? await this.storeSteamPageList(steamListed, country) : [];
       if (indieGalaListed.length > 0) await this.settleRefusedCheck(Platforms.IndieGala);
+      if (itchIoListed.length > 0 || request.data?.platform === Platforms.ItchIo) await this.settleRefusedCheck(Platforms.ItchIo);
+      if (stoveListed.length > 0 || request.data?.platform === Platforms.Stove) await this.recordStoreOk(Platforms.Stove);
       if (steamListed.length > 0) await this.settleRefusedCheck(Platforms.Steam);
       if (request.data?.loggedIn === false) return;
       if (await this.readListOnly()) {
@@ -1540,16 +1587,27 @@ export const background = {
         return;
       }
       const games: FreeGame[] = await this.filterAccessibleGames(listed.filter((game) => game.platform !== Platforms.Steam));
-      // IndieGala's fallback listing tab sends every listed freebie: the same
+      // IndieGala's, itch.io's and STOVE's listing tabs send every listed freebie: the same
       // records decide which still need a claim.
       const freebies = games.filter((game) => game.platform === Platforms.IndieGala);
+      const itchIoFreebies = games.filter((game) => game.platform === Platforms.ItchIo);
+      const stoveFreebies = games.filter((game) => game.platform === Platforms.Stove);
       const steam = await this.withoutSkipped(Platforms.Steam, steamGames, await this.readSkipRules());
-      const others = [...steam, ...games.filter((game) => game.platform !== Platforms.IndieGala)];
+      const others = [...steam, ...games.filter((game) =>
+          game.platform !== Platforms.IndieGala && game.platform !== Platforms.ItchIo && game.platform !== Platforms.Stove)];
       if (freebies.length > 0) await this.claimIndieGalaFreebies(freebies);
+      if (itchIoFreebies.length > 0) await this.claimItchIoFreebies(itchIoFreebies);
+      if (stoveFreebies.length > 0) await this.claimStoveFreebies(stoveFreebies);
       if (others.length > 0) await this.claimGames(others);
     } else if (request.action === "indieGalaClaimResult") {
       const report = parseClaimReport(request.data?.outcome);
       if (report) await this.recordIndieGalaClaimReport(report, sender?.url);
+    } else if (request.action === "itchIoClaimResult") {
+      const report = parseItchIoClaimReport(request.data?.outcome);
+      if (report) await this.recordItchIoClaimReport(report, sender?.url);
+    } else if (request.action === "stoveClaimResult") {
+      const report = parseStoveClaimReport(request.data?.outcome);
+      if (report) await this.recordStoveClaimReport(report, sender?.url);
     } else if (request.action === "steamAddFreeLicense") {
       const subId = Number(request.data?.subId);
       const tabId = sender?.tab?.id;
@@ -2108,6 +2166,12 @@ export const background = {
     if (changes.fabCheck?.newValue === true && changes.fabCheck.oldValue !== true) {
       void this.handleFabSwitchOn();
     }
+    if (changes.itchIoCheck?.newValue === true && changes.itchIoCheck.oldValue !== true) {
+      void this.handleStoreSwitchOn(Platforms.ItchIo, "itchIoCheck");
+    }
+    if (changes.stoveCheck?.newValue === true && changes.stoveCheck.oldValue !== true) {
+      void this.handleStoreSwitchOn(Platforms.Stove, "stoveCheck");
+    }
     const epicLogin = changes[LOGIN_STATE_KEYS[Platforms.Epic]];
     if (epicLogin?.oldValue === true && epicLogin.newValue === false) await this.recordEpicSignOut();
     const switchedOff = PLATFORM_FLAG_KEYS.filter((key) => changes[key]?.newValue === false).map((key) => PLATFORM_BY_FLAG_KEY[key]);
@@ -2172,6 +2236,8 @@ export const background = {
         setAsideHealth(Platforms.Steam, "claim", "update"),
         setAsideHealth(Platforms.Fab, "claim", "update"),
         setAsideHealth(Platforms.PrimeGaming, "claim", "update"),
+        setAsideHealth(Platforms.ItchIo, "claim", "update"),
+        setAsideHealth(Platforms.Stove, "claim", "update"),
       ]);
       return (await this.countSetAside(results, "setAsideClaimWarningsAfterUpdate")) > 0;
     } catch (e) {
@@ -2475,7 +2541,7 @@ export const background = {
       await logActivity(`${pick.platform}: a game picked in the popup is not in its list, so not claimed`);
       return;
     }
-    const flags = await getStorageItems(["steamCheck", "epicCheck", "fabCheck", "gogCheck", "indieGalaCheck"]);
+    const flags = await getStorageItems(["steamCheck", "epicCheck", "fabCheck", "gogCheck", "indieGalaCheck", "itchIoCheck", "stoveCheck"]);
     if (!pickablePlatforms(flags, await this.readGrantedAccess()).has(pick.platform)) {
       await logActivity(`${pick.platform}: a game picked in the popup was not claimed, the store is off or lacks site access`);
       return;
@@ -2504,6 +2570,20 @@ export const background = {
         const claimed = (await getStorageItem<string[]>(INDIEGALA_CLAIMED_KEY)) ?? [];
         if (slug === null || claimed.includes(slug)) return false;
         await this.stampClaimAttempt(INDIEGALA_CLAIM_ATTEMPTS_KEY, game.link, now);
+        return true;
+      }
+      case Platforms.ItchIo: {
+        const key = itchIoGameKey(game.link);
+        const claimed = (await getStorageItem<string[]>(ITCHIO_CLAIMED_KEY)) ?? [];
+        if (key === null || claimed.includes(key)) return false;
+        await this.stampClaimAttempt(ITCHIO_CLAIM_ATTEMPTS_KEY, game.link, now);
+        return true;
+      }
+      case Platforms.Stove: {
+        const id = stoveGameId(game.link);
+        const claimed = (await getStorageItem<string[]>(STOVE_CLAIMED_KEY)) ?? [];
+        if (id === null || claimed.includes(id)) return false;
+        await this.stampClaimAttempt(STOVE_CLAIM_ATTEMPTS_KEY, game.link, now);
         return true;
       }
       case Platforms.Fab: {
@@ -3139,6 +3219,168 @@ export const background = {
     await logActivity(`${Platforms.IndieGala} claim ${page}: ${reason}, tried again in a day`);
   },
 
+  async getItchIoGamesList(shouldClaim: boolean = true, force: boolean = false) {
+    const { games, loginState, hasListingMarkup } = await fetchItchIoSalesPage((input, init) => this.fetchStore(input, init));
+    if (loginState === true) await recordLoginState(Platforms.ItchIo, true);
+    if (!hasListingMarkup && loginState === null) return;
+
+    await this.storeItchIoList(games);
+    if (shouldClaim && games.length > 0) await this.claimItchIoFreebies(games, force);
+  },
+
+  async claimItchIoFreebies(listed: FreeGame[], force: boolean = false) {
+    const isSignedOut = async () => (await getStorageItem<LoginState>(LOGIN_STATE_KEYS[Platforms.ItchIo])) === false;
+    const listedKeys = new Set(listed.map((game) => itchIoGameKey(game.link)));
+    const claimedKeys = (await updateStorageItem<string[]>(ITCHIO_CLAIMED_KEY, (stored) => {
+      const kept = stored?.filter((key) => listedKeys.has(key));
+      return kept && kept.length !== stored?.length ? kept : stored;
+    })) ?? [];
+
+    if (!force && await isSignedOut()) {
+      await logActivity(`${Platforms.ItchIo}: signed out, so no claim tab opened`);
+      return;
+    }
+
+    const pending = listed.filter((game) => {
+      const key = itchIoGameKey(game.link);
+      return key !== null && !claimedKeys.includes(key);
+    });
+    const now = new Date();
+    let toClaim: FreeGame[] = [];
+    await updateStorageItem<ClaimAttempts>(ITCHIO_CLAIM_ATTEMPTS_KEY, (stored) => {
+      const attempts = stored ?? {};
+      toClaim = force ? pending : excludeRecentlyAttempted(pending, attempts, now);
+      return updateClaimAttempts(attempts, toClaim, listed, now);
+    });
+    const waiting = pending.length - toClaim.length;
+    if (waiting > 0) {
+      await logActivity(`${Platforms.ItchIo}: ${waiting} ${waiting === 1 ? "game" : "games"} tried less than a day ago ${waiting === 1 ? "waits for its" : "wait for their"} retry`);
+    }
+    if (toClaim.length > 0) await this.claimGames(toClaim, async () => !(await isSignedOut()));
+  },
+
+  async storeItchIoList(listed: FreeGame[]) {
+    await updateStorageItem<FreeGame[]>(ITCHIO_GAMES_KEY, async () =>
+      withItchIoClaimStatus(listed, (await getStorageItem<string[]>(ITCHIO_CLAIMED_KEY)) ?? []));
+  },
+
+  async recordItchIoClaimReport(report: ItchIoClaimReport, url: string | undefined) {
+    const key = itchIoGameKey(url);
+    if (!key) return;
+    const page = pageAddress(url);
+    if (report === "claimed" || report === "already-claimed") {
+      await updateStorageItem<string[]>(ITCHIO_CLAIMED_KEY, (claimed) =>
+        claimed?.includes(key) ? claimed : [...(claimed ?? []), key]);
+      await updateStorageItem<FreeGame[]>(ITCHIO_GAMES_KEY, (listed) => {
+        if (!listed) return listed;
+        const marked = withItchIoClaimStatus(listed, [key]);
+        return marked.some((game, i) => game.claimed !== listed[i].claimed) ? marked : listed;
+      });
+      await logActivity(`${Platforms.ItchIo} claim ${page}: ${report === "claimed" ? "claimed" : "already in library"}`);
+      return;
+    }
+    if (report === "signed-out") {
+      await recordLoginState(Platforms.ItchIo, false);
+      await updateStorageItem<ClaimAttempts>(ITCHIO_CLAIM_ATTEMPTS_KEY, () => ({}));
+      await logActivity(`${Platforms.ItchIo} claim ${page}: signed out, so not claimed`);
+      await this.showProblemBadge();
+      return;
+    }
+    if (report === "challenge") {
+      await recordHealthError(Platforms.ItchIo, "action", "itch.io showed a security check", new Date(), "claim", key);
+      await logActivity(`${Platforms.ItchIo} claim ${page}: blocked by security check, not claimed`);
+      await this.showProblemBadge();
+      return;
+    }
+    if (report === "not-claimable") {
+      await logActivity(`${Platforms.ItchIo} claim ${page}: download-only or no free claim button, not claimed`);
+      return;
+    }
+    const reason = report === "unreadable" ? "failed, the page lacked what the claim needs" : report;
+    await logActivity(`${Platforms.ItchIo} claim ${page}: ${reason}, tried again in a day`);
+  },
+
+  // STOVE Store is a client-rendered SPA, so listing runs inside a hidden store tab (throttled
+  // to once per STOVE_CHECK_INTERVAL_MS unless forced by "Claim now").
+  async checkStove(force: boolean = false, _shouldClaim: boolean = true) {
+    const now = new Date();
+    if (!force && !isStoveCheckDue(await getStorageItem<string>(STOVE_LAST_TAB_CHECK_KEY), now)) {
+      return;
+    }
+    await this.openTabAndSendActionToContent(STOVE_SEARCH_URL, "getFreeGames");
+    await setStorageItem(STOVE_LAST_TAB_CHECK_KEY, now.toISOString());
+  },
+
+  async claimStoveFreebies(listed: FreeGame[], force: boolean = false) {
+    const isSignedOut = async () => (await getStorageItem<LoginState>(LOGIN_STATE_KEYS[Platforms.Stove])) === false;
+    const listedIds = new Set(listed.map((game) => stoveGameId(game.link)));
+    const claimedIds = (await updateStorageItem<string[]>(STOVE_CLAIMED_KEY, (stored) => {
+      const kept = stored?.filter((id) => listedIds.has(id));
+      return kept && kept.length !== stored?.length ? kept : stored;
+    })) ?? [];
+
+    if (!force && await isSignedOut()) {
+      await logActivity(`${Platforms.Stove}: signed out, so no claim tab opened`);
+      return;
+    }
+
+    const pending = listed.filter((game) => {
+      const id = stoveGameId(game.link);
+      return id !== null && !claimedIds.includes(id);
+    });
+    const now = new Date();
+    let toClaim: FreeGame[] = [];
+    await updateStorageItem<ClaimAttempts>(STOVE_CLAIM_ATTEMPTS_KEY, (stored) => {
+      const attempts = stored ?? {};
+      toClaim = force ? pending : excludeRecentlyAttempted(pending, attempts, now);
+      return updateClaimAttempts(attempts, toClaim, listed, now);
+    });
+    const waiting = pending.length - toClaim.length;
+    if (waiting > 0) {
+      await logActivity(`${Platforms.Stove}: ${waiting} ${waiting === 1 ? "game" : "games"} tried less than a day ago ${waiting === 1 ? "waits for its" : "wait for their"} retry`);
+    }
+    if (toClaim.length > 0) await this.claimGames(toClaim, async () => !(await isSignedOut()));
+  },
+
+  async storeStoveList(listed: FreeGame[]) {
+    await updateStorageItem<FreeGame[]>(STOVE_GAMES_KEY, async () =>
+      withStoveClaimStatus(listed, (await getStorageItem<string[]>(STOVE_CLAIMED_KEY)) ?? []));
+  },
+
+  async recordStoveClaimReport(report: StoveClaimReport, url: string | undefined) {
+    const id = stoveGameId(url);
+    if (!id) return;
+    const page = pageAddress(url);
+    if (report === "claimed" || report === "already-claimed") {
+      await updateStorageItem<string[]>(STOVE_CLAIMED_KEY, (claimed) =>
+        claimed?.includes(id) ? claimed : [...(claimed ?? []), id]);
+      await updateStorageItem<FreeGame[]>(STOVE_GAMES_KEY, (listed) => {
+        if (!listed) return listed;
+        const marked = withStoveClaimStatus(listed, [id]);
+        return marked.some((game, i) => game.claimed !== listed[i].claimed) ? marked : listed;
+      });
+      await logActivity(`${Platforms.Stove} claim ${page}: ${report === "claimed" ? "claimed" : "already in library"}`);
+      return;
+    }
+    if (report === "signed-out") {
+      await recordLoginState(Platforms.Stove, false);
+      await updateStorageItem<ClaimAttempts>(STOVE_CLAIM_ATTEMPTS_KEY, () => ({}));
+      await logActivity(`${Platforms.Stove} claim ${page}: signed out, so not claimed`);
+      await this.showProblemBadge();
+      return;
+    }
+    if (report === "not-free") {
+      await logActivity(`${Platforms.Stove} claim ${page}: price was not $0.00 / 100% off, so not claimed`);
+      return;
+    }
+    if (report === "needs-checkout") {
+      await logActivity(`${Platforms.Stove} claim ${page}: 100% off game requires STOVE checkout, which is not yet verified live; claim it from its card`);
+      return;
+    }
+    const reason = report === "unreadable" ? "failed, the page lacked what the claim needs" : report;
+    await logActivity(`${Platforms.Stove} claim ${page}: ${reason}, tried again in a day`);
+  },
+
   // Gated on its own date, not claimFrequency: the wheel resets once a day. Always
   // a tab, since reading the wheel needs a CSRF cookie only a real page has.
   async checkIndieGalaWheel(shouldSpin: boolean) {
@@ -3418,14 +3660,18 @@ export const background = {
 
   // A chip list saved before Fab existed would hide its games; done here because Firefox's popup closes on the permission prompt.
   async handleFabSwitchOn() {
+    await this.handleStoreSwitchOn(Platforms.Fab, "fabCheck");
+  },
+
+  async handleStoreSwitchOn(platform: Platforms, flagKey: string) {
     try {
-      if ((await getStorageItem<boolean>("fabCheck")) !== true) return;
+      if ((await getStorageItem<boolean>(flagKey)) !== true) return;
       for (const key of [VISIBLE_PLATFORMS_KEY, CLAIMED_VISIBLE_PLATFORMS_KEY]) {
-        await updateStorageItem<unknown>(key, (stored) => withStoreShown(stored, Platforms.Fab) ?? stored);
+        await updateStorageItem<unknown>(key, (stored) => withStoreShown(stored, platform) ?? stored);
       }
     } catch (e) {
-      console.error("handleFabSwitchOn failed:", e);
-      await logError("handleFabSwitchOn", e);
+      console.error(`handleStoreSwitchOn(${platform}) failed:`, e);
+      await logError(`handleStoreSwitchOn(${platform})`, e);
     }
   },
 
@@ -3550,9 +3796,9 @@ export const background = {
     if (onlyStores?.length === 0) return;
     if (!isHeld || linkStore !== null) await setStorageItem(LOGIN_RECHECK_AT_KEY, now.toISOString());
 
-    const { epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck } =
-        await getStorageItems(["epicCheck", "fabCheck", "gogCheck", "indieGalaCheck", "primeGamingCheck"]);
-    const toggles = resolvePlatformToggles({ epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck });
+    const { epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck, itchIoCheck } =
+        await getStorageItems(["epicCheck", "fabCheck", "gogCheck", "indieGalaCheck", "primeGamingCheck", "itchIoCheck"]);
+    const toggles = resolvePlatformToggles({ epicCheck, fabCheck, gogCheck, indieGalaCheck, primeGamingCheck, itchIoCheck });
     const granted = await this.readGrantedAccess();
     const fetchImpl = (input: RequestInfo | URL, init?: RequestInit) => this.fetchStore(input, init);
 
@@ -3571,6 +3817,10 @@ export const background = {
       [Platforms.IndieGala, toggles.claimIndieGala && hasAccessFor(PLATFORM_ACCESS_TOGGLES[Platforms.IndieGala]!, granted), async () => {
         const { loginState } = await fetchFreebiesPage(fetchImpl);
         if (loginState === true) await recordLoginState(Platforms.IndieGala, true);
+      }],
+      [Platforms.ItchIo, toggles.claimItchIo && hasAccessFor(PLATFORM_ACCESS_TOGGLES[Platforms.ItchIo]!, granted), async () => {
+        const { loginState } = await fetchItchIoSalesPage(fetchImpl);
+        if (loginState === true) await recordLoginState(Platforms.ItchIo, true);
       }],
       [Platforms.PrimeGaming, toggles.claimPrimeGaming && hasAccessFor(PLATFORM_ACCESS_TOGGLES[Platforms.PrimeGaming]!, granted),
         () => this.recheckPrimeLogin()],

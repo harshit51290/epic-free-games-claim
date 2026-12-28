@@ -14,6 +14,8 @@ import { isListOnly, LIST_ONLY_KEY } from "@/entrypoints/utils/listOnly.ts";
 import { copyToClipboardBestEffort } from "@/entrypoints/utils/pendingRedemptions.ts";
 import { STEAM_CLAIM_ATTEMPTS_KEY } from "@/entrypoints/utils/steamGames.ts";
 import { FAB_CLAIM_ATTEMPTS_KEY, FAB_GAMES_KEY } from "@/entrypoints/utils/fabGiveaway.ts";
+import { ITCHIO_CLAIM_ATTEMPTS_KEY, ITCHIO_GAMES_KEY } from "@/entrypoints/utils/itchIoGiveaway.ts";
+import { STOVE_CLAIM_ATTEMPTS_KEY, STOVE_GAMES_KEY } from "@/entrypoints/utils/stoveGiveaway.ts";
 import { FAB_LICENSE_KEY, readFabLicense } from "@/entrypoints/utils/fabLicense.ts";
 import { EPIC_SIGN_OUTS_KEY, recentSignOuts } from "@/entrypoints/utils/epicSignOuts.ts";
 import { PLATFORM_FLAG_KEYS, switchedOnStores } from "@/entrypoints/utils/platformToggles.ts";
@@ -49,6 +51,8 @@ const STORE_TOGGLES: Record<Platforms, string> = {
     [Platforms.GOG]: "gogCheck",
     [Platforms.IndieGala]: "indieGalaCheck",
     [Platforms.PrimeGaming]: "primeGamingCheck",
+    [Platforms.ItchIo]: "itchIoCheck",
+    [Platforms.Stove]: "stoveCheck",
 };
 
 const STORE_GAMES: Record<Platforms, { games: string; attempts?: string }> = {
@@ -58,6 +62,8 @@ const STORE_GAMES: Record<Platforms, { games: string; attempts?: string }> = {
     [Platforms.GOG]: { games: "gogGames" },
     [Platforms.IndieGala]: { games: "indieGalaGames", attempts: "indieGalaClaimAttempts" },
     [Platforms.PrimeGaming]: { games: "primeGamingGames", attempts: "primeGamingClaimAttempts" },
+    [Platforms.ItchIo]: { games: ITCHIO_GAMES_KEY, attempts: ITCHIO_CLAIM_ATTEMPTS_KEY },
+    [Platforms.Stove]: { games: STOVE_GAMES_KEY, attempts: STOVE_CLAIM_ATTEMPTS_KEY },
 };
 
 // GitHub refuses a new-issue URL much past 8 KB, and one store message (an

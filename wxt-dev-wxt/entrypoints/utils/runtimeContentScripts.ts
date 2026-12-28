@@ -7,7 +7,7 @@ import { ACCESS_GROUP_ORIGINS, type AccessGroup, LUNA_REGIONAL_HOSTS } from "./o
 
 type RegisteredContentScript = Browser.scripting.RegisteredContentScript;
 
-export type RuntimeScriptId = "gog" | "indiegala" | "indiegalaWheel" | "primegaming" | "microsoft" | "legacygames";
+export type RuntimeScriptId = "gog" | "indiegala" | "indiegalaWheel" | "primegaming" | "microsoft" | "legacygames" | "itchio" | "stove";
 
 export type RuntimeContentScript = {
   group: AccessGroup;
@@ -47,6 +47,18 @@ export const RUNTIME_CONTENT_SCRIPTS: Readonly<Record<RuntimeScriptId, RuntimeCo
   legacygames: {
     group: "legacyGames",
     matches: ["https://promo.legacygames.com/*", "https://legacygames.com/amazon-luna-x-legacy-games-*"],
+    runAt: "document_idle",
+    allFrames: false,
+  },
+  itchio: {
+    group: "itchIo",
+    matches: ["https://itch.io/*", "https://*.itch.io/*"],
+    runAt: "document_idle",
+    allFrames: false,
+  },
+  stove: {
+    group: "stove",
+    matches: ["https://store.onstove.com/*"],
     runAt: "document_idle",
     allFrames: false,
   },

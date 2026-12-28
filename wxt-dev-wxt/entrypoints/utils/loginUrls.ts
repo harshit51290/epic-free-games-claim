@@ -10,6 +10,8 @@ export const EPIC_LOGIN_URL = "https://www.epicgames.com/id/login?redirectUrl=ht
 export const STEAM_LOGIN_URL = "https://store.steampowered.com/login/";
 export const GOG_LOGIN_URL = "https://www.gog.com/en";
 export const INDIEGALA_LOGIN_URL = "https://www.indiegala.com/login";
+export const ITCHIO_LOGIN_URL = "https://itch.io/login";
+export const STOVE_LOGIN_URL = "https://accounts.onstove.com/login?redirect_url=https%3A%2F%2Fstore.onstove.com%2Fen";
 
 // "Get" sends a session Epic no longer accepts to store.epicgames.com/login, which redirects here (seen Dec 19 2026).
 export function isEpicSignInPage(url: string): boolean {
@@ -43,5 +45,9 @@ export function storeLoginUrl(platform: Platforms, primeRegionalHost: unknown): 
             return INDIEGALA_LOGIN_URL;
         case Platforms.PrimeGaming:
             return primeGamingLoginUrl(primeRegionalHost);
+        case Platforms.ItchIo:
+            return ITCHIO_LOGIN_URL;
+        case Platforms.Stove:
+            return STOVE_LOGIN_URL;
     }
 }
